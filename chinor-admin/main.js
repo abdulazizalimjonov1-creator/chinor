@@ -229,10 +229,11 @@ ipcMain.handle('data:cams', withAuth((base, token) => api.cams(base, token)));
 ipcMain.handle('cams:info', async () => {
   await cams.start();
   const ff = await cams.ffmpeg();
-  return { ok: true, base: cams.base(), token: cams.token, cams: cams.list(),
-           ffmpeg: ff, subnets: cams.subnets() };
+  return { ok: true, base: cams.base(), bases: await cams.camBases(), token: cams.token,
+           cams: cams.list(), ffmpeg: ff, subnets: cams.subnets() };
 });
 ipcMain.handle('cams:status', () => cams.statusAll());
+ipcMain.handle('cams:focus', (_e, a) => cams.focus(a && a.id, a && a.profile));
 ipcMain.handle('cams:save', (_e, body) => cams.save(body));
 ipcMain.handle('cams:delete', (_e, id) => cams.remove(id));
 ipcMain.handle('cams:reorder', (_e, ids) => cams.reorder(ids));

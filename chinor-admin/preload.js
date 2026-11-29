@@ -77,6 +77,7 @@ contextBridge.exposeInMainWorld('chinor', {
   // Lokal kameralar — kompyuterning o'zidan (internetsiz)
   camsInfo: () => ipcRenderer.invoke('cams:info'),
   camsStatus: () => ipcRenderer.invoke('cams:status'),
+  camFocus: (id, profile) => ipcRenderer.invoke('cams:focus', { id, profile }),
   camSave: (cam) => ipcRenderer.invoke('cams:save', cam),
   camDelete: (id) => ipcRenderer.invoke('cams:delete', id),
   camsReorder: (ids) => ipcRenderer.invoke('cams:reorder', ids),

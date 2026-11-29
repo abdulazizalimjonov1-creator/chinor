@@ -39,13 +39,24 @@ const IDLE_STOP = 20000;     // hech kim ko'rmasa shuncha ms dan keyin o'chadi
 const STALL = 10000; const LIVE_MS = 5000;        // kadr kelmasa shuncha ms dan keyin qayta ulanadi
 const FRAME_WAIT = 12000;    // snapshot so'rovi birinchi kadrni shuncha kutadi
 const MAX_CAMS = 128;
+// Oqim kalit-kadrdan boshlanmasa ffmpeg birinchi soniyalarni kulrang/"surilgan"
+// chiqaradi. Kalit-kadr kelguncha kadrlar tashlanadi, lekin ko'pi bilan shuncha
+// kadr (≈4 s) — kalit-kadr belgisini bermaydigan kamera ham baribir ko'rinsin.
+const KEY_WAIT_FRAMES = 50;
+// Hikvision: yangi ulanishda darhol kalit-kadr so'raymiz (ISAPI requestKeyFrame) —
+// toza tasvir ~4-5 s o'rniga ~2 s da chiqadi. Ba'zi kamera RTSP ulanishiga 6 s
+// sarflaydi — shuning uchun kechroq ham so'raladi (birinchi kadr kelsa to'xtaydi).
+const KEYFRAME_ASK_MS = [700, 1500, 2500, 4000, 6000, 8000];
 
 // Oqim profillari. Lokal tarmoqda trafik muammo emas — server variantidan
 // ko'ra tiniqroq va silliqroq.
+// fps: 0 — kameraning o'z tezligi (odatda 20-25 kadr). Ilgari full=12, hi=8
+// edi — katta oynada tasvir "sakrab" ko'rinardi. Bitta kamera ochilganda
+// qolgan oqimlar to'xtatiladi (focus), shuning uchun protsessor bunga yetadi.
 const PROFILES = {
   grid: { fps: 3, width: 640, q: 6, path: 'sub' },
-  full: { fps: 12, width: 1280, q: 4, path: 'main' },
-  hi:   { fps: 8, width: 1920, q: 3, path: 'main' },
+  full: { fps: 0, width: 1280, q: 4, path: 'main' },
+  hi:   { fps: 0, width: 1920, q: 4, path: 'main' },
 };
 
 // Brendlar bo'yicha RTSP yo'llari. {ch} — NVR/DVR kanal raqami (oddiy
@@ -109,6 +120,9 @@ class CamEngine {
     this.token = crypto.randomBytes(18).toString('hex');
     this.port = 0;
     this.server = null;
+    this.camPorts = new Map();      // id → shu kameraning alohida porti
+    this.camServers = [];
+    this.camOk = new Set();         // shu seansda tasvir bergan (paroli to'g'ri) kameralar
     this.ff = '';                   // topilgan ffmpeg yo'li
     this._ffChecked = false;
     this._reaper = setInterval(() => this._reap(), 4000);
@@ -230,14 +244,19 @@ class CamEngine {
 
   /** Serverdagi (Mini App'da qo'shilgan) kameralarni shu kompyuterga ko'chirish. */
   importFrom(list, sharedPassword) {
-    let added = 0, skipped = 0;
+    let added = 0, skipped = 0, updated = 0;
     for (const s of list || []) {
       const host = String(s.host || '').trim();
       if (!host) continue;
+      const pw = s.password != null && s.password !== '' ? s.password : (sharedPassword || '');
       const dup = this.data.cams.find((c) => c.host === host &&
         (c.main_path || '') === (s.main_path || '') && (c.port || RTSP_PORT) === (Number(s.port) || RTSP_PORT));
-      if (dup) { skipped++; continue; }
-      const pw = s.password != null && s.password !== '' ? s.password : (sharedPassword || '');
+      if (dup) {
+        // parolsiz ko'chirilgan kamera qayta importda parol oladi (aks holda abadiy 401)
+        if (!dup.password && pw) { dup.password = this._enc(pw); this._restart(dup.id); updated++; }
+        else skipped++;
+        continue;
+      }
       const r = this.save({
         name: s.name, host, port: s.port, username: s.username || '',
         password: pw, main_path: s.main_path || '', sub_path: s.sub_path || '',
@@ -245,7 +264,8 @@ class CamEngine {
       });
       if (r.ok) added++;
     }
-    return { ok: true, added, skipped };
+    if (updated) this._save();
+    return { ok: true, added, skipped, updated };
   }
 
   rtspUrl(c, profile) {
@@ -386,6 +406,21 @@ class CamEngine {
     return out;
   }
 
+  /** Bitta kamera to'liq ekranda ochildi: qolgan hamma oqim DARHOL to'xtaydi
+   *  (ilgari 20 soniya orqada ishlab turardi) — protsessor faqat shu kamerani
+   *  silliq ko'rsatishga ishlaydi. To'r qaytganda oqimlar o'zi qayta ochiladi. */
+  focus(id, profile) {
+    id = Number(id);
+    const keep = `${id}:${PROFILES[profile] ? profile : 'full'}`;
+    for (const [k, w] of this.workers) {
+      if (k !== keep) { w.destroy(); this.workers.delete(k); }
+    }
+    for (const [k, a] of this.audio) {
+      if (k !== String(id)) { a.destroy(); this.audio.delete(k); }
+    }
+    return { ok: true };
+  }
+
   stopAll() {
     for (const w of this.workers.values()) w.destroy();
     for (const a of this.audio.values()) a.destroy();
@@ -408,6 +443,37 @@ class CamEngine {
   }
 
   base() { return `http://127.0.0.1:${this.port}`; }
+
+  // Chromium (Electron oynasi) bitta host:port ga bir vaqtda ko'pi bilan 6 ta
+  // HTTP ulanish ochadi. MJPEG oqimi ulanishni doim band qilib turadi — shuning
+  // uchun bitta portda 7-kameradan boshlab <img> navbatda qolib, abadiy
+  // "ulanmoqda…" ko'rsatardi. Yechim: har kameraga o'z porti (hammasi 127.0.0.1,
+  // token va handler bir xil).
+  _listenExtra() {
+    return new Promise((resolve, reject) => {
+      const srv = http.createServer((req, res) => this._handle(req, res));
+      srv.on('error', reject);
+      srv.listen(0, '127.0.0.1', () => resolve(srv));
+    });
+  }
+
+  async camBases() {
+    await this.start();
+    const out = {};
+    for (const c of this.data.cams) {
+      let p = this.camPorts.get(c.id);
+      if (!p) {
+        try {
+          const srv = await this._listenExtra();
+          p = srv.address().port;
+          this.camPorts.set(c.id, p);
+          this.camServers.push(srv);
+        } catch (_) { p = this.port; }
+      }
+      out[c.id] = `http://127.0.0.1:${p}`;
+    }
+    return out;
+  }
 
   async _handle(req, res) {
     const u = new URL(req.url, 'http://x');
@@ -596,7 +662,8 @@ class Worker {
     if (this.dead || !this.proc) return;
     const ref = Math.max(this.frameAt, this.startedAt);
     // Kadr kelmay qoldi — ffmpeg osilib qolgan (kamera o'chgan, kabel chiqqan).
-    if (Date.now() - ref > STALL + (this.frameAt ? 0 : 5000)) {
+    // Birinchi kadrga ko'proq vaqt: sekin kamera ulanishi + kalit-kadr kutish.
+    if (Date.now() - ref > STALL + (this.frameAt ? 0 : 10000)) {
       this.error = this.error || 'kameradan tasvir kelmayapti — qayta ulanmoqda';
       try { this.proc.kill('SIGKILL'); } catch (_) {}
     }
@@ -610,11 +677,16 @@ class Worker {
     } else if (/^https?:/i.test(url)) {
       a.push('-rw_timeout', '6000000', '-reconnect', '1', '-reconnect_streamed', '1');
     }
+    const kut = `select='st(0,ld(0)+key)+gte(n,${KEY_WAIT_FRAMES})',`;
+    const vf = kut + (p.fps ? `fps=${p.fps},scale='min(${p.width},iw)':-2`
+                            : `scale='min(${p.width},iw)':-2:flags=bilinear`);
     a.push('-fflags', 'nobuffer+discardcorrupt', '-flags', 'low_delay',
            '-analyzeduration', '1000000', '-probesize', '1000000',
            '-i', url, '-an', '-sn', '-dn',
-           '-vf', `fps=${p.fps},scale='min(${p.width},iw)':-2`,
-           '-q:v', String(p.q), '-f', 'mjpeg', 'pipe:1');
+           '-vf', vf, '-q:v', String(p.q));
+    // Katta oqim: JPEG kodlash bitta yadroga tiralib qolmasin (1920 da 14 → 18 kadr).
+    if (!p.fps) a.push('-threads', String(Math.max(2, Math.min(4, os.cpus().length || 2))));
+    a.push('-f', 'mjpeg', 'pipe:1');
     return a;
   }
 
@@ -632,6 +704,7 @@ class Worker {
     }
     this.proc = proc;
     this.startedAt = Date.now();
+    this._askKeyframe(url, proc);
     let buf = Buffer.alloc(0);
     proc.stdout.on('data', (ch) => {
       buf = buf.length ? Buffer.concat([buf, ch]) : ch;
@@ -656,6 +729,26 @@ class Worker {
     });
   }
 
+  // Faqat Hikvision yo'li va faqat shu seansda tasvir bergan (paroli to'g'riligi
+  // isbotlangan) kamera uchun — xato parol bilan HTTP urinishlar kamerani
+  // bloklab qo'ymasin. Birinchi kadr kelishi bilan so'rash to'xtaydi.
+  _askKeyframe(url, proc) {
+    (this.kfT || []).forEach(clearTimeout);
+    this.kfT = [];
+    if (this.cam.url || !this.eng.camOk.has(this.cam.id)) return;
+    const m = String(url).match(/^rtsps?:\/\/[^/]+\/Streaming\/Channels\/(\d+)/i);
+    if (!m) return;
+    const user = String(this.cam.username || '');
+    if (!user) return;
+    const yol = `/ISAPI/Streaming/channels/${m[1]}/requestKeyFrame`;
+    for (const ms of KEYFRAME_ASK_MS) {
+      this.kfT.push(setTimeout(() => {
+        if (this.dead || this.proc !== proc || this.frameAt > this.startedAt) return;
+        isapiPut(this.cam.host, yol, user, this.eng._dec(this.cam.password), 2000);
+      }, ms));
+    }
+  }
+
   _retry() {
     if (this.dead) return;
     clearTimeout(this.retryT);
@@ -678,6 +771,7 @@ class Worker {
     this.frame = jpeg;
     this.frameAt = Date.now();
     this.error = '';
+    this.eng.camOk.add(this.cam.id);
     this.backoff = 1000;
     for (const send of this.subs) { try { send(jpeg); } catch (_) {} }
     const ws = this.waiters; this.waiters = [];
@@ -701,6 +795,7 @@ class Worker {
     this.dead = true;
     clearInterval(this.dog);
     clearTimeout(this.retryT);
+    (this.kfT || []).forEach(clearTimeout);
     if (this.proc) { try { this.proc.kill('SIGKILL'); } catch (_) {} }
     this.proc = null;
     this.waiters.forEach((fn) => fn(null));
@@ -782,6 +877,43 @@ function humanErr(t) {
   if (/End of file|Stream ends prematurely|Connection reset|Broken pipe|Invalid data found/i.test(t)) return 'kamera bilan aloqa uzildi';
   if (/timed out|Connection timed out|No route to host|Network is unreachable/i.test(t)) return 'kamera javob bermayapti (tarmoq)';
   return t;
+}
+
+// Kamera HTTP API ga PUT (Digest yoki Basic avtorizatsiya). Natija: status kodi, xatoda 0.
+function isapiPut(host, yol, user, pass, ms) {
+  const md5 = (s) => crypto.createHash('md5').update(s).digest('hex');
+  return new Promise((resolve) => {
+    const once = (auth) => {
+      const headers = { 'Content-Length': 0 };
+      if (auth) headers.Authorization = auth;
+      const req = http.request({ host, port: 80, path: yol, method: 'PUT', headers, timeout: ms }, (res) => {
+        res.resume();
+        const h = String(res.headers['www-authenticate'] || '');
+        if (res.statusCode === 401 && !auth && h) {
+          const di = h.search(/Digest/i);
+          if (di >= 0) {
+            const d = h.slice(di);
+            const g = (k) => (d.match(new RegExp('\\b' + k + '="?([^",]*)"?', 'i')) || [])[1] || '';
+            const realm = g('realm'), nonce = g('nonce'), opaque = g('opaque');
+            const qop = g('qop').split(',')[0].trim();
+            const nc = '00000001', cnonce = crypto.randomBytes(8).toString('hex');
+            const ha1 = md5(`${user}:${realm}:${pass}`), ha2 = md5(`PUT:${yol}`);
+            const resp = qop ? md5(`${ha1}:${nonce}:${nc}:${cnonce}:${qop}:${ha2}`) : md5(`${ha1}:${nonce}:${ha2}`);
+            let a = `Digest username="${user}", realm="${realm}", nonce="${nonce}", uri="${yol}", response="${resp}"`;
+            if (qop) a += `, qop=${qop}, nc=${nc}, cnonce="${cnonce}"`;
+            if (opaque) a += `, opaque="${opaque}"`;
+            return once(a);
+          }
+          if (/Basic/i.test(h)) return once('Basic ' + Buffer.from(`${user}:${pass}`).toString('base64'));
+        }
+        resolve(res.statusCode);
+      });
+      req.on('timeout', () => req.destroy());
+      req.on('error', () => resolve(0));
+      req.end();
+    };
+    once('');
+  });
 }
 
 function portOpen(host, port, ms) {

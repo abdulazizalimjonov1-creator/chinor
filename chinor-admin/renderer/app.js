@@ -3432,7 +3432,8 @@ const CAMS = { list: [], base: '', token: '', timer: null, full: 0, profile: 'fu
                imgs: new Set(), cols: (() => { try { return Number(localStorage.getItem('camCols')) || 0; } catch (_) { return 0; } })() };
 
 function camUrl(id, file, profile) {
-  return CAMS.base + '/cam/' + id + '/' + file +
+  // Har kamera o'z portidan: Chromium bitta portga 6 tadan ortiq ulanish ochmaydi.
+  return ((CAMS.bases && CAMS.bases[id]) || CAMS.base) + '/cam/' + id + '/' + file +
          '?t=' + encodeURIComponent(CAMS.token) + '&p=' + (profile || 'grid');
 }
 
@@ -3446,7 +3447,7 @@ async function renderCams(c) {
     c.innerHTML = `<div class="err-box">Kamera moduli ishga tushmadi: ${esc((r && r.error) || '')}</div>`;
     return;
   }
-  CAMS.base = r.base; CAMS.token = r.token; CAMS.ff = r.ffmpeg || '';
+  CAMS.base = r.base; CAMS.bases = r.bases || {}; CAMS.token = r.token; CAMS.ff = r.ffmpeg || '';
   CAMS.all = r.cams || [];
   CAMS.list = CAMS.all.filter(camKorinadi);
   CAMS.subnets = r.subnets || [];
@@ -3847,7 +3848,7 @@ function camImport(c) {
       return;
     }
     close();
-    toast(`✓ ${int(r.added)} ta kamera ko'chirildi${r.skipped ? `, ${int(r.skipped)} tasi avvaldan bor` : ''}`);
+    toast(`✓ ${int(r.added)} ta kamera ko'chirildi${r.updated ? `, ${int(r.updated)} tasiga parol qo'yildi` : ''}${r.skipped ? `, ${int(r.skipped)} tasi avvaldan bor` : ''}`);
     renderCams(c);
   });
 }
@@ -3857,7 +3858,9 @@ function camOpen(id) {
   const cam = CAMS.list.find((x) => x.id === id);
   if (!cam) return;
   // To'rdagi oqimlar to'xtaydi — kompyuter bekorga 20 kamerani dekodlamasin.
+  const ph = camPlaceholder(id);   // to'rdagi oxirgi kadr — oqim ulanguncha
   if (!CAMS.full) CAMS.imgs.forEach((img) => { img.src = ''; });
+  camSwapAbort();
   CAMS.full = id;
   CAMS.profile = 'full';
   CAMS.z = { k: 1, x: 0, y: 0 };
@@ -3894,8 +3897,18 @@ function camOpen(id) {
     </div>`;
   ov.style.display = 'flex';
   const img = document.getElementById('camOvImg');
-  img.onload = () => { const w = document.getElementById('camWait'); if (w) w.style.display = 'none'; };
+  if (ph) {
+    img.style.visibility = 'hidden';
+    const body = document.getElementById('camOvBody');
+    body.insertBefore(ph, body.firstChild);
+  }
+  img.onload = () => {
+    const w = document.getElementById('camWait'); if (w) w.style.display = 'none';
+    img.style.visibility = '';
+    if (ph) ph.remove();
+  };
   img.src = camUrl(id, 'live.mjpg', CAMS.profile);
+  camFocus();
   document.getElementById('camX').addEventListener('click', camClose);
   document.getElementById('camSnd').addEventListener('click', camSound);
   document.getElementById('camShotSave').addEventListener('click', camSnapSave);
@@ -3910,6 +3923,52 @@ function camOpen(id) {
   document.addEventListener('keydown', camKey);
   camZApply();
   camFullWatch(id);
+}
+
+// Kamera bosilganda to'rdagi kichik rasm darhol katta oynada turadi, tiniq oqim
+// birinchi kadri kelishi bilan almashadi (bo'sh qora ekran ko'rinmaydi).
+function camPlaceholder(id) {
+  const t = document.getElementById('camShot' + id);
+  if (CAMS.full || !t || !t.naturalWidth) return null;
+  try {
+    const cv = document.createElement('canvas');
+    cv.width = t.naturalWidth; cv.height = t.naturalHeight;
+    cv.getContext('2d').drawImage(t, 0, 0);
+    cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;pointer-events:none;';
+    return cv;
+  } catch (_) { return null; }
+}
+
+// Sifat almashganda (yaqinlashtirish) eski rasm yangi oqimning birinchi kadri
+// kelguncha ekranda turadi — ilgari 3-4 soniya kulrang bo'sh joy ko'rinardi.
+function camSwapAbort() {
+  if (CAMS.swap) { CAMS.swap.onload = null; CAMS.swap.src = ''; CAMS.swap = null; }
+}
+
+function camSwapSrc(url) {
+  camSwapAbort();
+  const yangi = document.createElement('img');
+  yangi.id = 'camOvImg';
+  yangi.alt = '';
+  CAMS.swap = yangi;
+  yangi.onload = () => {
+    yangi.onload = null;
+    if (CAMS.swap === yangi) CAMS.swap = null;
+    const cur = document.getElementById('camOvImg');
+    if (!cur || !CAMS.full) { yangi.src = ''; return; }
+    yangi.className = cur.className;
+    yangi.style.cssText = cur.style.cssText;
+    cur.replaceWith(yangi);
+    cur.src = '';
+    const w = document.getElementById('camWait'); if (w) w.style.display = 'none';
+  };
+  yangi.src = url;
+}
+
+// Butun e'tibor ochilgan kameraga: boshqa kameralar oqimi darhol to'xtatiladi.
+function camFocus() {
+  if (!CAMS.full || !api.camFocus) return;
+  Promise.resolve(api.camFocus(CAMS.full, CAMS.profile)).catch(() => {});
 }
 
 // To'liq ekranda ham holatni kuzatamiz: kamera uzilsa — sababi ko'rinadi,
@@ -3968,6 +4027,7 @@ function camGoto(yon) {
 
 function camClose() {
   CAMS.full = 0;
+  camSwapAbort();
   camAudioStop();
   clearTimeout(CAMS.hiT);
   clearInterval(CAMS.fullT);
@@ -4016,7 +4076,8 @@ function camSifat() {
     if (!CAMS.full || yangi === CAMS.profile) return;
     CAMS.profile = yangi;
     const img = document.getElementById('camOvImg');
-    if (img) img.src = camUrl(CAMS.full, 'live.mjpg', CAMS.profile);
+    if (img) camSwapSrc(camUrl(CAMS.full, 'live.mjpg', CAMS.profile));
+    camFocus();   // eski sifatdagi oqim 20 soniya bekorga ishlamasin
     const f = document.getElementById('camFoot');
     if (f) f.textContent = yangi === 'hi'
       ? 'Yaqin ko\'rinish — to\'liq aniqlik'
