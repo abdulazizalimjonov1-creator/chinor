@@ -4757,6 +4757,11 @@ async def reel_static(request: web.Request):
     return web.FileResponse(fpath, headers={"Content-Type": "video/mp4"})
 
 
+# Yangilanish feed'i: 404 va .yml keshlanmasin — aks holda Cloudflare eski/yo'q
+# javobni soatlab tarqatadi va ilovalar yangilana olmaydi.
+_NO_STORE = {"Cache-Control": "no-store"}
+
+
 async def updates_static(request: web.Request):
     """Desktop ilova electron-updater shu yerdan latest.yml va .exe oladi."""
     name = request.match_info.get("name", "")
@@ -4767,8 +4772,8 @@ async def updates_static(request: web.Request):
         raise web.HTTPNotFound()
     fpath = os.path.realpath(os.path.join(UPDATES_DIR, name))
     if not fpath.startswith(UPDATES_DIR) or not os.path.isfile(fpath):
-        raise web.HTTPNotFound()
-    return web.FileResponse(fpath)
+        raise web.HTTPNotFound(headers=_NO_STORE)   # Cloudflare 404 ni keshlab qolmasin
+    return web.FileResponse(fpath, headers=_NO_STORE if ext == ".yml" else None)
 
 
 # Admin ilova yangilanishlari — kassa feed'i bilan to'qnashmasligi uchun
@@ -4788,8 +4793,8 @@ async def admin_updates_static(request: web.Request):
         raise web.HTTPNotFound()
     fpath = os.path.realpath(os.path.join(ADMIN_UPDATES_DIR, name))
     if not fpath.startswith(ADMIN_UPDATES_DIR) or not os.path.isfile(fpath):
-        raise web.HTTPNotFound()
-    return web.FileResponse(fpath)
+        raise web.HTTPNotFound(headers=_NO_STORE)   # Cloudflare 404 ni keshlab qolmasin
+    return web.FileResponse(fpath, headers=_NO_STORE if ext == ".yml" else None)
 
 
 async def frontend_index(request: web.Request):

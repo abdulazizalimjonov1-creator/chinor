@@ -282,7 +282,7 @@ ipcMain.handle('update:check', () => {
 });
 ipcMain.handle('update:download', () => {
   if (process.platform === 'darwin') { macDownloadUpdate(); return true; }
-  updateState.downloading = true; pushUpdate();
+  updateState.downloading = true; updateState.error = ''; pushUpdate();
   autoUpdater.downloadUpdate().catch(() => { updateState.downloading = false; pushUpdate(); });
   return true;
 });
@@ -448,7 +448,13 @@ function setupUpdater() {
     Object.assign(updateState, { downloading: false, downloaded: true, version: info.version });
     pushUpdate();
   });
-  autoUpdater.on('error', (e) => { console.error('[updater]', e && e.message); });
+  autoUpdater.on('error', (e) => {
+    console.error('[updater]', e && e.message);
+    if (updateState.downloading) {   // yuklash yarim yo'lda uzildi — jim qolmasin
+      Object.assign(updateState, { downloading: false, error: "Yuklab bo'lmadi — internetni tekshirib, qayta bosing" });
+      pushUpdate();
+    }
+  });
 
   if (app.isPackaged && process.platform === 'win32') {
     setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 8000);
@@ -505,17 +511,26 @@ async function macCheckForUpdates() {
 
 async function macDownloadUpdate() {
   if (!macUpdate) return;
-  updateState.downloading = true; updateState.progress = 0; pushUpdate();
+  Object.assign(updateState, { downloading: true, progress: 0, error: '' }); pushUpdate();
   try {
     const fileUrl = /^https?:/i.test(macUpdate.file)
       ? macUpdate.file
       : `${updatesBase()}/${macUpdate.file}`;
     const res = await fetch(fileUrl, {
       headers: { 'ngrok-skip-browser-warning': 'true' },
-      signal: AbortSignal.timeout(180000),
+      signal: AbortSignal.timeout(20 * 60 * 1000),   // ~115 MB sekin internetda ham sig'sin
     });
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    const buf = Buffer.from(await res.arrayBuffer());
+    // Foiz ko'rinib tursin — aks holda "0%" da qotib qolgandek tuyuladi.
+    const total = Number(res.headers.get('content-length')) || 0;
+    const parts = []; let got = 0;
+    for await (const chunk of res.body) {
+      parts.push(chunk); got += chunk.length;
+      const pr = total ? Math.floor(got * 100 / total) : 0;
+      if (pr !== updateState.progress) { updateState.progress = pr; pushUpdate(); }
+    }
+    if (total && got !== total) throw new Error('fayl chala keldi');
+    const buf = Buffer.concat(parts);
     const dir = path.join(app.getPath('temp'), 'chinor-admin-update');
     fs.rmSync(dir, { recursive: true, force: true });
     fs.mkdirSync(dir, { recursive: true });
@@ -525,7 +540,8 @@ async function macDownloadUpdate() {
     Object.assign(updateState, { downloading: false, downloaded: true, progress: 100 });
     pushUpdate();
   } catch (e) {
-    updateState.downloading = false;
+    Object.assign(updateState, { downloading: false,
+      error: "Yuklab bo'lmadi (" + ((e && e.message) || 'xato') + ') — qayta bosing' });
     pushUpdate();
   }
 }

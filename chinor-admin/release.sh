@@ -102,15 +102,23 @@ cp -f dist/Chinor-mac-"$VER".zip "$UP"/
 HOST="${CHINOR_SSH:-chino@100.124.35.18}"
 REMOTE="C:/chinor/chinor-bot/updates/admin"
 echo "▶ Serverga yuklanmoqda ($HOST:$REMOTE)..."
-if scp -q "$UP"/latest.yml "$UP"/latest-mac.yml \
-       "$UP"/Chinor-Setup-"$VER".exe "$UP"/Chinor-mac-"$VER".zip \
-       "$HOST:$REMOTE/"; then
+# TARTIB MUHIM: avval katta fayllar vaqtinchalik ".part" nomi bilan (server
+# .part ni bermaydi), keyin nomi almashtiriladi, ENG OXIRIDA latest*.yml.
+# Aks holda ilovalar "yangi versiya bor" ni ko'rib chala/yo'q faylni oladi,
+# Cloudflare esa o'sha javobni soatlab keshlab qo'yadi (30.11.2026).
+up() {  # up <lokal fayl> — .part bilan yuklab, serverda nomini almashtiradi
+  local n; n=$(basename "$1")
+  scp -q "$1" "$HOST:$REMOTE/$n.part" &&
+    ssh "$HOST" "Move-Item -Force '$REMOTE/$n.part' '$REMOTE/$n'"
+}
+if up "$UP"/Chinor-Setup-"$VER".exe && up "$UP"/Chinor-mac-"$VER".zip &&
+   up "$UP"/latest.yml && up "$UP"/latest-mac.yml; then
   echo "✅ Feed yangilandi."
   echo -n "   serverdagi versiya: "
   curl -s "${CHINOR_API:-https://kassa.chinorpos.com}/updates/admin/latest-mac.yml" | head -1
 else
-  echo "⚠ Serverga yuklab bo'lmadi — keyin qo'lda yuklang:"
-  echo "  scp $UP/* $HOST:$REMOTE/"
+  echo "⚠ Serverga yuklab bo'lmadi — latest*.yml ESKI holicha qoldi (ilovalar buzilmaydi)."
+  echo "  Qayta: ./release.sh oxirgi qadamini takrorlang yoki fayllarni .part bilan yuklang."
 fi
 
 echo ""

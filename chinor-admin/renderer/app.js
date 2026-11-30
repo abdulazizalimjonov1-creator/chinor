@@ -3179,8 +3179,8 @@ function renderUpdateBox(u) {
     inner += `<div class="ub-sub">Yuklanmoqda… ${int(u.progress || 0)}%</div>
       <div class="ub-bar"><i style="width:${int(u.progress || 0)}%"></i></div>`;
   } else {
-    inner += `<div class="ub-sub">Yangi versiyani yuklab oling.</div>
-      <button class="ub-btn" data-uact="download">Yuklab olish</button>`;
+    inner += `<div class="ub-sub">${u.error ? '⚠ ' + esc(u.error) : 'Yangi versiyani yuklab oling.'}</div>
+      <button class="ub-btn" data-uact="download">${u.error ? 'Qayta urinish' : 'Yuklab olish'}</button>`;
   }
   box.innerHTML = inner;
   box.classList.remove('hidden');
