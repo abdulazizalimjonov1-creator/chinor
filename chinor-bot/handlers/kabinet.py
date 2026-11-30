@@ -325,7 +325,7 @@ async def cmd_aloqa(message: Message):
         f"☎️ {CONTACT_PHONE_1}\n"
         + (f"☎️ {CONTACT_PHONE_2}\n" if CONTACT_PHONE_2 else "")
         + "📍 Sergeli, Chinor bekati yoni\n"
-          "🕗 Har kuni 8:00 – 22:00",
+          "🕗 Har kuni 8:00 – 20:00",
         reply_markup=_kabinet_kb(False), parse_mode="HTML")
 
 

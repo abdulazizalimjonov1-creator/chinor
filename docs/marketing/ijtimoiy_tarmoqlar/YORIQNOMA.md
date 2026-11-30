@@ -22,7 +22,7 @@ Quyida nima yozish kerakligi tayyor: ko'chirib, joyiga qo'yasiz.
    ```
    🌳 Qurilish mollari va uy-ro'zg'or · 5000+ tovar
    🧐 Har kuni: qaysi biri sifatli, qaysi biri arzon?
-   📍 Sergeli, Chinor bekati · ⏰ 8:00–22:00
+   📍 Sergeli, Chinor bekati · ⏰ 8:00–20:00
    📞 +998 77 877 55 33
    ```
 6. **Havola (link):** `https://t.me/Chinors`
@@ -45,7 +45,7 @@ Quyida nima yozish kerakligi tayyor: ko'chirib, joyiga qo'yasiz.
    Chinor — Sergeli tumanidagi qurilish mollari va uy-ro'zg'or do'koni.
    Har kuni qisqa video: ikki tovarni haqiqiy faktlar bilan solishtiramiz —
    qaysi biri sifatli, qaysi biri arzon, kimga qaysi biri mos.
-   📍 Toshkent, Sergeli, Chinor bekati yoni · har kuni 8:00–22:00
+   📍 Toshkent, Sergeli, Chinor bekati yoni · har kuni 8:00–20:00
    📞 +998 77 877 55 33 · Telegram: https://t.me/Chinors
    ```
 6. YouTube Studio → *Settings → Channel → Feature eligibility* → **telefon raqamini tasdiqlang**

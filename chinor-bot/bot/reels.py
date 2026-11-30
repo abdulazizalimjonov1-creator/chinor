@@ -2440,7 +2440,7 @@ def build_caption(product: dict, price_txt: str, cat: str, bot_username: str,
     parts.append("🛒 Buyurtma va butun katalog — profildagi havolada:")
     if bot_username:
         parts.append(f"t.me/{bot_username}")
-    parts.append("📍 Sergeli, Chinor bekati yoni · har kuni 8:00–22:00")
+    parts.append("📍 Sergeli, Chinor bekati yoni · har kuni 8:00–20:00")
     parts.append("")
     tag_list = list(_HASHTAGS)
     if cat:

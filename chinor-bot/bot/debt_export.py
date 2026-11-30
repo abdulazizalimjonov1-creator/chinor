@@ -187,7 +187,7 @@ def _ledger_canvas(name: str, rows, debt_now: float, limit: int = 40):
            f"Jami {len(rows)} ta harakat · {datetime.now():%d.%m.%Y %H:%M}",
            font=f_s, fill=KUL)
     d.text((pad, H - foot_h + 48),
-           "Sergeli, Chinor bekati yoni · har kuni 8:00–22:00",
+           "Sergeli, Chinor bekati yoni · har kuni 8:00–20:00",
            font=f_s, fill=KUL)
     return im, breaks
 
@@ -288,7 +288,7 @@ def _receipts_canvas(title: str, recs):
     jt = f"HAMMASI: {round(jami_hammasi):,}".replace(",", " ") + " so'm"
     d.text((pad, H - foot_h + 14), jt, font=f_h, fill=YASHIL)
     d.text((pad, H - foot_h + 46),
-           "Sergeli, Chinor bekati yoni · har kuni 8:00–22:00",
+           "Sergeli, Chinor bekati yoni · har kuni 8:00–20:00",
            font=f_s, fill=KUL)
     return im, breaks
 

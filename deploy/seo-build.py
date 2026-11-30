@@ -190,7 +190,7 @@ Chinor qurilish do'koni</a></div></header>
 FOOT = """</div>
 <footer><div class="wrap">
 <b>Chinor qurilish do'koni</b> — {location}<br>
-Har kuni 8:00 — 22:00 · <a href="tel:{tel_raw}">{tel}</a><br>
+Har kuni 8:00 — 20:00 · <a href="tel:{tel_raw}">{tel}</a><br>
 <a href="/">Bosh sahifa</a> · <a href="/tovarlar/">Barcha tovarlar</a>
 </div></footer>
 </body>
@@ -229,7 +229,7 @@ def product_page(it, shop, same_cat):
     desc = (f"{it['name']}. Narxi {price}. {cat} bo'limi. "
             f"Chinor — qurilish va xo'jalik mollari (hoz tovarlar) do'koni, "
             f"Sergeli, Chinor bekati yoni. "
-            f"Har kuni 8:00–22:00, yetkazib berish bor.")
+            f"Har kuni 8:00–20:00, yetkazib berish bor.")
     tel = (shop.get("phones") or [""])[0]
     bot = shop.get("bot") or ""
 
@@ -373,7 +373,7 @@ def main():
         body += "</div>\n"
     page(SITE / "tovarlar" / "index.html", "Barcha tovarlar — Chinor qurilish do'koni, Sergeli",
          f"Chinor do'konidagi {len(items)} ta tovar: nomi, narxi, surati. "
-         f"Sergeli, Chinor bekati yoni. Har kuni 8:00–22:00.",
+         f"Sergeli, Chinor bekati yoni. Har kuni 8:00–20:00.",
          f"{BASE_URL}/tovarlar/", body, "", shop)
     urls.append(f"{BASE_URL}/tovarlar/")
 
