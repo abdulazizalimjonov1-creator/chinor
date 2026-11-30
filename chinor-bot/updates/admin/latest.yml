@@ -1,8 +1,8 @@
-version: 1.6.1
+version: 1.6.2
 files:
-  - url: Chinor-Setup-1.6.1.exe
-    sha512: 6w6yE+WHyk3jOzbduCyFD69oJ4cLZ4rx/EjEP3PZ87ufUpUNknJHCVuASv5mamkmr83Wg8tJczrpgDrN0Oi3Gw==
-    size: 100424866
-path: Chinor-Setup-1.6.1.exe
-sha512: 6w6yE+WHyk3jOzbduCyFD69oJ4cLZ4rx/EjEP3PZ87ufUpUNknJHCVuASv5mamkmr83Wg8tJczrpgDrN0Oi3Gw==
-releaseDate: '2026-11-29T04:24:07.014Z'
+  - url: Chinor-Setup-1.6.2.exe
+    sha512: NQI7WskbBt35OBukrcAhZp/tEk/hfp3qBd4gQcYYytDpm1dkbeuvZcNk4iYqwasIGolHiEshDCqjVgyWtm5q+g==
+    size: 100425346
+path: Chinor-Setup-1.6.2.exe
+sha512: NQI7WskbBt35OBukrcAhZp/tEk/hfp3qBd4gQcYYytDpm1dkbeuvZcNk4iYqwasIGolHiEshDCqjVgyWtm5q+g==
+releaseDate: '2026-11-30T15:04:15.747Z'

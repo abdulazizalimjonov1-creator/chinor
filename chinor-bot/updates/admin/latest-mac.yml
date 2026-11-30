@@ -1,8 +1,8 @@
-version: 1.6.1
+version: 1.6.2
 files:
-  - url: Chinor-mac-1.6.1.zip
-    sha512: l2BWwS8v659qi5mxEOU0ik68g4LJoJAiY9hdl9MeOiKA+fUTPA/eNPzsW/don2i3LsCq4gR7MtP8THvH2/0VhQ==
-    size: 115543257
-path: Chinor-mac-1.6.1.zip
-sha512: l2BWwS8v659qi5mxEOU0ik68g4LJoJAiY9hdl9MeOiKA+fUTPA/eNPzsW/don2i3LsCq4gR7MtP8THvH2/0VhQ==
-releaseDate: '2026-11-29T04:23:19.901Z'
+  - url: Chinor-mac-1.6.2b.zip
+    sha512: IcL3UHGgbAhwiHl22CBRBa9tzCCTdHHbaWCcQ83F88LWEyQ7VJpKU1z0dD4Oxxqq8uvZIYHPG3FFg3jXip3Ksw==
+    size: 115543809
+path: Chinor-mac-1.6.2b.zip
+sha512: IcL3UHGgbAhwiHl22CBRBa9tzCCTdHHbaWCcQ83F88LWEyQ7VJpKU1z0dD4Oxxqq8uvZIYHPG3FFg3jXip3Ksw==
+releaseDate: '2026-11-30T15:03:27.981Z'
