@@ -3432,6 +3432,10 @@ const CAMS = { list: [], base: '', token: '', timer: null, full: 0, profile: 'fu
                imgs: new Set(), cols: (() => { try { return Number(localStorage.getItem('camCols')) || 0; } catch (_) { return 0; } })() };
 
 function camUrl(id, file, profile) {
+  if (CAMS.remote) {   // do'kondan tashqarida — tasvirni server beradi (bot/api_cams.py)
+    return srvUrl('/api/cams/' + id + '/' + file) +
+           '?t=' + encodeURIComponent(CAMS.token) + '&p=' + (profile || 'grid');
+  }
   // Har kamera o'z portidan: Chromium bitta portga 6 tadan ortiq ulanish ochmaydi.
   return ((CAMS.bases && CAMS.bases[id]) || CAMS.base) + '/cam/' + id + '/' + file +
          '?t=' + encodeURIComponent(CAMS.token) + '&p=' + (profile || 'grid');
@@ -3449,6 +3453,17 @@ async function renderCams(c) {
   }
   CAMS.base = r.base; CAMS.bases = r.bases || {}; CAMS.token = r.token; CAMS.ff = r.ffmpeg || '';
   CAMS.all = r.cams || [];
+  CAMS.remote = false;
+  if (!r.local) {
+    // Kameralar shu tarmoqda emas (do'kondan tashqarida) — server orqali ko'rsatamiz.
+    const s = await api.getCams().catch(() => null);
+    if (s && s.ok && (s.cams || []).length) {
+      CAMS.remote = true;
+      CAMS.token = s.token || '';
+      CAMS.ff = s.ffmpeg === false ? '' : 'server';
+      CAMS.all = s.cams.map((x) => ({ ...x, ready: !!(x.main_path || x.sub_path) }));
+    }
+  }
   CAMS.list = CAMS.all.filter(camKorinadi);
   CAMS.subnets = r.subnets || [];
   const tarmoq = CAMS.subnets.length
@@ -3465,22 +3480,24 @@ async function renderCams(c) {
       </div>
     </div>`;
 
-  const faqatKor = !!S.camsViewOnly;
+  const faqatKor = !!S.camsViewOnly || CAMS.remote;
   const sozlanmagan = faqatKor ? [] : CAMS.all.filter((x) => !x.ready || !x.enabled);
   const cols = CAMS.cols;
   c.innerHTML = ffBox + `
     <div class="cam-bar">
       <div class="cam-bar-l">
         <div class="cam-count">${int(CAMS.list.length)} ta kamera</div>
+        ${CAMS.remote ? `<div class="cam-net" title="Kameralar shu tarmoqda emas — tasvir server orqali, internetdan keladi">
+          <span class="cam-dot"></span> 🌐 Internet orqali (server)</div>` : `
         <div class="cam-net" title="Tasvir shu kompyuterning lokal tarmog'idan olinadi — internet kerak emas">
-          <span class="cam-dot"></span> Lokal tarmoq · ${tarmoq}</div>
+          <span class="cam-dot"></span> Lokal tarmoq · ${tarmoq}</div>`}
       </div>
       <div class="cam-bar-r">
         <select id="camCols" class="np-inp cam-cols" title="Bir qatorda nechta">
           ${[[0, 'Avto'], [1, '1×'], [2, '2×'], [3, '3×'], [4, '4×'], [5, '5×'], [6, '6×']].map(([v, l]) =>
             `<option value="${v}"${v === cols ? ' selected' : ''}>${l}</option>`).join('')}
         </select>
-        ${faqatKor ? `<span class="cam-tag" title="Kamera qo'shish va sozlash uchun login qiling">🔒 Faqat ko'rish</span>` : `
+        ${faqatKor ? `<span class="cam-tag" title="${CAMS.remote ? "Kamera qo'shish va sozlash do'kon tarmog'ida" : "Kamera qo'shish va sozlash uchun login qiling"}">🔒 Faqat ko'rish</span>` : `
         <button class="btn-soft" id="camAdd">➕ Kamera qo'shish</button>
         <button class="btn-soft ghost" id="camScan">🔍 Tarmoqdan izlash</button>
         <button class="btn-soft ghost" id="camImp" title="Mini App'da qo'shilgan kameralarni shu kompyuterga ko'chirish">⇩ Serverdan</button>`}
@@ -3553,7 +3570,12 @@ function camGridStart() {
 function camGridImg(id) {
   const img = document.getElementById('camShot' + id);
   if (!img) return;
-  img.onload = () => { img.classList.add('on'); };
+  img.onload = () => {
+    img.classList.add('on');
+    if (CAMS.remote) {   // serverda holat so'rovi yo'q — kadr kelgani yetarli
+      const lbl = document.getElementById('camSt' + id); if (lbl) lbl.style.display = 'none';
+    }
+  };
   img.src = camUrl(id, 'live.mjpg', 'grid') + '&_=' + Date.now();
   CAMS.imgs.add(img);
 }
@@ -3569,7 +3591,7 @@ function camGridStop() {
 async function camTick() {
   const grid = document.getElementById('camGrid');
   if (!grid || !grid.isConnected) { camGridStop(); return; }
-  if (CAMS.full) return;
+  if (CAMS.full || CAMS.remote) return;
   let st;
   try { st = await api.camsStatus(); } catch (_) { return; }
   CAMS.list.forEach((x) => {
@@ -3975,6 +3997,7 @@ function camFocus() {
 // qaytsa — oqim yangidan ochiladi (rasm muzlab qolmaydi).
 function camFullWatch(id) {
   clearInterval(CAMS.fullT);
+  if (CAMS.remote) return;   // lokal dvigatel holati server oqimiga taalluqli emas
   let was = true;
   CAMS.fullT = setInterval(async () => {
     if (CAMS.full !== id) { clearInterval(CAMS.fullT); return; }

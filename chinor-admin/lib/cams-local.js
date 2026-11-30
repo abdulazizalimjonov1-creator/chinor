@@ -190,6 +190,23 @@ class CamEngine {
 
   _cam(id) { return this.data.cams.find((c) => c.id === Number(id)) || null; }
 
+  // Kameralarga shu kompyuterdan to'g'ridan-to'g'ri yetib bo'ladimi (do'kon tarmog'idami).
+  // Yo'q bo'lsa — ilova tasvirni server orqali (internet) oladi.
+  reachable(timeout = 1500) {
+    const cams = this.data.cams.filter((c) => c.enabled !== false && c.host).slice(0, 6);
+    if (!cams.length) return Promise.resolve(false);
+    return new Promise((resolve) => {
+      let left = cams.length;
+      for (const c of cams) {
+        const sock = net.connect({ host: c.host, port: Number(c.port) || RTSP_PORT });
+        const done = (ok) => { sock.destroy(); if (ok) resolve(true); else if (--left === 0) resolve(false); };
+        sock.setTimeout(timeout, () => done(false));
+        sock.once('connect', () => done(true));
+        sock.once('error', () => done(false));
+      }
+    });
+  }
+
   save(body) {
     body = body || {};
     const id = Number(body.id) || 0;

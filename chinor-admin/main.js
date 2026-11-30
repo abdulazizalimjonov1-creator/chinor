@@ -230,7 +230,7 @@ ipcMain.handle('cams:info', async () => {
   await cams.start();
   const ff = await cams.ffmpeg();
   return { ok: true, base: cams.base(), bases: await cams.camBases(), token: cams.token,
-           cams: cams.list(), ffmpeg: ff, subnets: cams.subnets() };
+           cams: cams.list(), ffmpeg: ff, subnets: cams.subnets(), local: await cams.reachable() };
 });
 ipcMain.handle('cams:status', () => cams.statusAll());
 ipcMain.handle('cams:focus', (_e, a) => cams.focus(a && a.id, a && a.profile));
